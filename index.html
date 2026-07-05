@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Minesweeper</title>
+    <style>
+        :root {
+            --bg-color: #0f0f13;
+            --cell-bg: #1a1a24;
+            --cell-hover: #252533;
+            --revealed-bg: #121218;
+            --border-color: #2a2a3a;
+            --accent-color: #00ffcc;
+            --mine-color: #ff0055;
+            --flag-color: #ffcc00;
+            --text-color: #e0e0e0;
+            --font-main: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-main);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            user-select: none;
+        }
+
+        h1 {
+            margin: 0 0 20px 0;
+            font-weight: 300;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            text-shadow: 0 0 10px rgba(0, 255, 204, 0.3);
+        }
+
+        .header-panel {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+            background: var(--cell-bg);
+            padding: 10px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            border: 1px solid var(--border-color);
+        }
+
+        .stat-box {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .stat-value {
+            font-weight: bold;
+            color: var(--accent-color);
+            min-width: 40px;
+            text-align: right;
+        }
+
+        #game-board {
+            display: grid;
+            grid-template-columns: repeat(16, 30px);
+            grid-template-rows: repeat(16, 30px);
+            gap: 2px;
+            background-color: var(--border-color);
+            padding: 2px;
+            border-radius: 4px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+        }
+
+        .cell {
+            width: 30px;
+            height: 30px;
+            background-color: var(--cell-bg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background-color 0.1s;
+        }
+
+        .cell:hover:not(.revealed) {
+            background-color: var(--cell-hover);
+        }
+
+        .cell.revealed {
+            background-color: var(--revealed-bg);
+            cursor: default;
+        }
+
+        .cell.mine {
+            background-color: var(--mine-color);
+            color: white;
+            animation: shake 0.5s;
+        }
+
+        .cell.flagged::after {
+            content: '🚩';
+            font-size: 16px;
+        }
+
+        /* Цвета цифр */
+        .c-1 { color: #00ffff; }
+        .c-2 { color: #00ff00; }
+        .c-3 { color: #ff0055; }
+        .c-4 { color: #aa00ff; }
+        .c-5 { color: #ffaa00; }
+        .c-6 { color: #00ff99; }
+        .c-7 { color: #ffffff; }
+        .c-8 { color: #888888; }
+
+        .controls {
+            margin-top: 20px;
+        }
+
+        button {
+            background: transparent;
+            border: 1px solid var(--accent-color);
+            color: var(--accent-color);
+            padding: 10px 20px;
+            font-size: 1rem;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        button:hover {
+            background: var(--accent-color);
+            color: var(--bg-color);
+            box-shadow: 0 0 15px var(--accent-color);
+        }
+
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Minesweeper</h1>
+
+    <div class="header-panel">
+        <div class="stat-box">
+            <span>💣</span>
+            <span id="mines-count" class="stat-value">40</span>
+        </div>
+        <div class="stat-box">
+            <span>⏱️</span>
+            <span id="timer" class="stat-value">000</span>
+        </div>
+    </div>
+
+    <div id="game-board"></div>
+
+    <div class="controls">
+        <button onclick="initGame()">Новая игра</button>
+    </div>
+
+    <script>
+        const ROWS = 16;
+        const COLS = 16;
+        const MINES = 40;
+        
+        let board = [];
+        let gameOver = false;
+        let flags = 0;
+        let seconds = 0;
+        let timerInterval = null;
+        let firstClick = true;
+
+        const boardElement = document.getElementById('game-board');
+        const minesCountElement = document.getElementById('mines-count');
+        const timerElement = document.getElementById('timer');
+
+        function initGame() {
+            clearInterval(timerInterval);
+            board = [];
+            gameOver = false;
+            flags = 0;
+            seconds = 0;
+            firstClick = true;
+            
+            minesCountElement.innerText = MINES;
+            timerElement.innerText = '000';
+            boardElement.innerHTML = '';
+
+            // Создание сетки
+            for (let r = 0; r < ROWS; r++) {
+                const row = [];
+                for (let c = 0; c < COLS; c++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+                    
+                    // Левый клик
+                    cell.addEventListener('click', () => handleClick(r, c));
+                    // Правый клик
+                    cell.addEventListener('contextmenu', (e) => {
+                        e.preventDefault();
+                        handleRightClick(r, c);
+                    });
+
+                    boardElement.appendChild(cell);
+                    row.push({
+                        element: cell,
+                        isMine: false,
+                        revealed: false,
+                        flagged: false,
+                        neighborMines: 0
+                    });
+                }
+                board.push(row);
+            }
+        }
+
+        function startTimer() {
+            timerInterval = setInterval(() => {
+                seconds++;
+                timerElement.innerText = seconds.toString().padStart(3, '0');
+            }, 1000);
+        }
+
+        function placeMines(excludeR, excludeC) {
+            let minesPlaced = 0;
+            while (minesPlaced < MINES) {
+                const r = Math.floor(Math.random() * ROWS);
+                const c = Math.floor(Math.random() * COLS);
+
+                // Не ставим мину на первый клик и вокруг него
+                if (!board[r][c].isMine && (Math.abs(r - excludeR) > 1 || Math.abs(c - excludeC) > 1)) {
+                    board[r][c].isMine = true;
+                    minesPlaced++;
+                }
+            }
+
+            // Подсчет соседей
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (!board[r][c].isMine) {
+                        let count = 0;
+                        getNeighbors(r, c).forEach(([nr, nc]) => {
+                            if (board[nr][nc].isMine) count++;
+                        });
+                        board[r][c].neighborMines = count;
+                    }
+                }
+            }
+        }
+
+        function getNeighbors(r, c) {
+            const neighbors = [];
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (dr === 0 && dc === 0) continue;
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+                        neighbors.push([nr, nc]);
+                    }
+                }
+            }
+            return neighbors;
+        }
+
+        function handleClick(r, c) {
+            if (gameOver || board[r][c].flagged || board[r][c].revealed) return;
+
+            if (firstClick) {
+                firstClick = false;
+                placeMines(r, c);
+                startTimer();
+            }
+
+            const cellData = board[r][c];
+            
+            if (cellData.isMine) {
+                revealMine(r, c);
+            } else {
+                revealCell(r, c);
+                checkWin();
+            }
+        }
+
+        function handleRightClick(r, c) {
+            if (gameOver || board[r][c].revealed) return;
+
+            const cellData = board[r][c];
+            if (cellData.flagged) {
+                cellData.flagged = false;
+                cellData.element.classList.remove('flagged');
+                flags--;
+            } else {
+                cellData.flagged = true;
+                cellData.element.classList.add('flagged');
+                flags++;
+            }
+            minesCountElement.innerText = MINES - flags;
+        }
+
+        function revealCell(r, c) {
+            const cellData = board[r][c];
+            if (cellData.revealed || cellData.flagged) return;
+
+            cellData.revealed = true;
+            cellData.element.classList.add('revealed');
+
+            if (cellData.neighborMines > 0) {
+                cellData.element.innerText = cellData.neighborMines;
+                cellData.element.classList.add(`c-${cellData.neighborMines}`);
+            } else {
+                // Flood fill для пустых клеток
+                getNeighbors(r, c).forEach(([nr, nc]) => {
+                    revealCell(nr, nc);
+                });
+            }
+        }
+
+        function revealMine(triggerR, triggerC) {
+            gameOver = true;
+            clearInterval(timerInterval);
+            
+            // Показать все мины
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (board[r][c].isMine) {
+                        board[r][c].element.classList.add('mine');
+                        board[r][c].element.innerText = '💣';
+                    }
+                }
+            }
+            // Подсветить взорвавшуюся мину
+            board[triggerR][triggerC].element.style.backgroundColor = '#ff0000';
+        }
+
+        function checkWin() {
+            let revealedCount = 0;
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (board[r][c].revealed) revealedCount++;
+                }
+            }
+
+            if (revealedCount === (ROWS * COLS) - MINES) {
+                gameOver = true;
+                clearInterval(timerInterval);
+                minesCountElement.innerText = 'WIN';
+                minesCountElement.style.color = '#00ff00';
+                
+                // Пометить все мины флагами
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        if (board[r][c].isMine && !board[r][c].flagged) {
+                            board[r][c].element.classList.add('flagged');
+                        }
+                    }
+                }
+            }
+        }
+
+        // Запуск при загрузке
+        initGame();
+    </script>
+</body>
+</html>
